@@ -12,6 +12,7 @@
     "test": "vitest run",
     "doctor": "node scripts/doctor.mjs",
     "db:apply": "node scripts/db-apply.mjs",
+    "auth:configure": "node scripts/supabase-auth-config.mjs",
     "postinstall": "node scripts/copy-pdf-worker.mjs"
   },
   "dependencies": {

@@ -1,9 +1,9 @@
 # aivaluate — Production Hardening & Feature Plan
 
-**Status:** Implementation essentially complete — only live Supabase/E2E verification and optional features (batch/share/OCR) remain. Email + password auth, password reset and in-app password change added 2026-12-04.
+**Status:** Implementation complete and deployed to Vercel; live Supabase DB migrations and end-to-end verification are the only blockers. Email + password auth, password reset, in-app password change, rebrand and premium UI shipped 2026-12-04.
 **Date:** 2026-12-04 (implementation tracker updated same day)
 **Business plan:** [`business-plan.md`](business-plan.md) — pricing, GTM, ₹1L/month path, 12-month roadmap.
-**Repo:** `aivaluate`
+**Repo:** <https://github.com/Adars2005/aivaluate> · **Live:** <https://aivaluate-lac.vercel.app>
 
 ---
 
@@ -14,12 +14,12 @@ Legend: ✅ done · ⚠️ done with caveat/deviation · ⬜ not done.
 | Area | Status | Notes |
 | --- | --- | --- |
 | Phase 0 — config, deps, env template, local PDF worker | ✅ | `npm install` done; `@google/generative-ai`, `zustand`, `uuid` removed; Supabase SSR, `pdf-lib`, Vitest added; worker copied to `public/pdf/` |
-| Phase 1 — DB migration, Auth, RLS, middleware | ⚠️ | Schema/policies SQL written; email + password signup/login, forgot/reset password, in-app password change, `/auth/callback`, middleware, `/api/me`, Settings page built. `0002_signup_school.sql` stores school at signup. **RLS not verified against a live Supabase project** (no credentials). |
+| Phase 1 — DB migration, Auth, RLS, middleware | ⚠️ | Schema/policies SQL written; email + password signup/login, forgot/reset password, in-app password change, `/auth/callback`, middleware, `/api/me`, Settings page built. `0002_signup_school.sql` stores school at signup. Live hosted project and keys are configured; **migrations are not yet applied** because no Supabase access token/DB password is available. |
 | Phase 2 — Scanner, PDF assembly, signed uploads, raised caps | ✅ | Camera/ImageCapture scanner, page tray, pdf-lib assembly, direct-to-Storage signed uploads, 100MB/no-12-page-cap, full-res originals + LLM copies |
 | Phase 3 — Single OpenRouter call + cache | ✅ | Merged prompt/schema, `evaluateOnce()`, idempotent cache check, `llm_usage`, pre-call catalog model selection, explicit Re-evaluate button (new record), daily quota check in shared `runEvaluation()` helper |
 | Phase 4 — Durable history + review + mutations | ✅ | `/library` from DB with search/subject filter, `/mapping/[id]` from cached JSONB + signed URLs, mark override PATCH, authenticated DELETE with Storage cleanup |
 | Phase 5 — Dashboard, filters, export, settings | ⚠️ | Dashboard, history filters, Settings, CSV + text-PDF export, real Classroom/Assignments and `/home` alias done. **Not done:** batch evaluate, share links, OCR search |
-| Phase 6 — Tests, lint/build, docs | ⚠️ | 25 unit/integration tests pass; `typecheck`, `lint`, `build` all pass; `README.md` and pgTAP RLS script written. **Not done:** Playwright E2E, live RLS run, deployment smoke test |
+| Phase 6 — Tests, lint/build, docs | ⚠️ | 25 unit/integration tests pass; `typecheck`, `lint`, `build` all pass; `README.md` and pgTAP RLS script written. Vercel production deployment is live and connected to GitHub. **Not done:** Playwright E2E, live RLS run, live evaluation smoke test (blocked on migrations) |
 | D1 ephemeral state | ✅ | `inMemoryStore.ts`, `history.ts`, `store/session.ts`, `/api/process` deleted; no localStorage or temp files remain |
 | D2 two calls / no cache | ✅ | One `evaluateOnce()` call site; cache hit returns before LLM; read handler has no OpenRouter import (unit-tested) |
 | D3 caps | ⚠️ | 100MB / 60-page LLM ceiling / 4000px originals / 1600px LLM copies / composite tiling implemented. **60-page ceiling remains a configurable safety limit, not truly unlimited.** |
@@ -28,10 +28,13 @@ Legend: ✅ done · ⚠️ done with caveat/deviation · ⬜ not done.
 | D6 auth on mutations | ✅ | 401/404 ownership checks, Zod-validated PATCH/DELETE, service role only after ownership check, Storage cleanup on delete |
 | D7 email + password auth | ✅ | Signup (name, optional school), sign-in, forgot password, reset password, in-app password change, friendlier auth errors, shared validation tests. Magic-link/OTP removed from the UI. **Email delivery/confirmation still requires a real Supabase project.** |
 | D8 preflight doctor | ✅ | `scripts/doctor.mjs` + `npm run doctor`: validates env, Supabase auth settings/tables/bucket, OpenRouter key and model catalog. No secret values printed; no LLM call. |
+| D9 rebrand + production deploy | ✅ | All product naming is **aivaluate**; new logo, icons, metadata, split-screen auth, dark sidebar shell, premium dashboard/upload/library/classroom/assignments styling. GitHub repo pushed, Vercel project `aivaluate` created, env vars synced, deployment protection disabled, Git auto-deploy connected. Live: <https://aivaluate-lac.vercel.app>. |
 
-**Verification run (2026-12-04):** `npm run typecheck` ✅ · `npm run lint` ✅ · `npm test` ✅ (25 tests) · `npm run build` ✅ (20 routes, including `/forgot-password` and `/reset-password`). `npm run doctor` ⚠️ correctly reports the four required `.env.local` values are still empty. Build used the local `.env.local`; live Supabase/OpenRouter calls were not exercised.
+**Verification run (2026-12-04):** `npm run typecheck` ✅ · `npm run lint` ✅ · `npm test` ✅ (25 tests) · `npm run build` ✅ (21 routes, including `/forgot-password` and `/reset-password`). `npm run doctor` passes env/auth/OpenRouter checks and correctly reports the four missing tables + `marksheets` bucket until migrations run. Vercel production build is live at <https://aivaluate-lac.vercel.app>; login page and metadata load correctly. Live signup/evaluation was not exercised because the schema is not applied yet.
 
 **Local Supabase attempt (2026-12-04):** installed Supabase CLI via `npx` and generated `supabase/config.jsonc` (site URL `http://localhost:3000`, password minimum 8 + letters/digits, redirect wildcards). `supabase start` could not run because this machine has no WSL2 distribution and Docker reports `HCS_E_HYPERV_NOT_INSTALLED` (virtualization/WSL not enabled). Live verification remains blocked until either hosted keys are supplied or virtualization is enabled and the machine rebooted.
+
+**Current blocker (hosted DB):** the hosted Supabase project is reachable and the app keys are in `.env.local`, but migrations cannot be applied without a Supabase personal access token (or database password). `scripts/db-apply.mjs` (`npm run db:apply`) and `scripts/supabase-auth-config.mjs` (`npm run auth:configure`) are ready; both read `SUPABASE_ACCESS_TOKEN` from `.env.local` or a `supabase login` token. The token is optional at runtime and must never be committed.
 
 ### What was actually implemented (file map)
 - **Schema/policies:** `supabase/migrations/0001_init.sql`
@@ -51,7 +54,7 @@ Legend: ✅ done · ⚠️ done with caveat/deviation · ⬜ not done.
 4. ~~Explicit "Re-evaluate" action creating a new evaluation with a new call.~~ ✅ done via `POST /api/evaluations/[id]/re-evaluate`.
 5. ~~Real content for `/home`, `/classroom`, `/assignments`.~~ ✅ done (dashboard alias, subject groups, attention queue).
 6. Mutation rate limiting / audit log beyond the daily quota check and `/api/usage` widget.
-7. Deployed smoke test and Supabase project credentials (user must supply).
+7. Deployed smoke test after migrations; hosted Supabase project exists and keys are configured, only the migration token/DB password is missing.
 
 ### Trade-offs & deviations
 - **Draft endpoint added:** uploads go directly to Storage, so creation is split into `POST /api/evaluations/draft` (pending row) and `POST /api/evaluations` (single LLM call). Also added `POST /api/evaluations/[id]/pages` to persist page rows.

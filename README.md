@@ -7,6 +7,9 @@ user's account — not in browser storage, server memory, or temp files.
 **Business plan:** see [`business-plan.md`](business-plan.md) for pricing, go-to-market,
 the path to ₹1 lakh/month and the 12-month execution roadmap.
 
+**Live deployment:** <https://aivaluate-lac.vercel.app> · **GitHub:** <https://github.com/Adars2005/aivaluate>
+· **Vercel project:** `aivaluate`.
+
 ---
 
 ## Quick start — run these in order
@@ -101,7 +104,14 @@ Redirect URL:  http://localhost:3000/auth/callback
 ```
 
 For production, add the deployed origin and
-`https://your-domain/auth/callback` as an allowed redirect URL.
+`https://aivaluate-lac.vercel.app/auth/callback` as an allowed redirect URL.
+The included helper does this automatically:
+
+```bash
+npm run auth:configure
+```
+
+It needs the same `SUPABASE_ACCESS_TOKEN` used by `npm run db:apply`.
 
 Email confirmation is **recommended for production**: new users must click the
 link before their first sign-in. For fast local testing you can turn
@@ -178,6 +188,8 @@ add the deployed `/auth/callback` URL to Supabase's allowed redirect URLs.
 | `npm run lint` | ESLint |
 | `npm test` | Vitest unit + integration tests |
 | `npm run doctor` | Preflight: env vars, Supabase tables/bucket/auth, OpenRouter key/model catalog (no secrets printed, no LLM call) |
+| `npm run db:apply` | Apply `supabase/migrations/*.sql` to the hosted project via the Management API (needs `SUPABASE_ACCESS_TOKEN`) |
+| `npm run auth:configure` | Set hosted Supabase Site URL and redirect allow list for localhost + Vercel (needs `SUPABASE_ACCESS_TOKEN`) |
 
 ---
 
@@ -217,7 +229,11 @@ add the deployed `/auth/callback` URL to Supabase's allowed redirect URLs.
 
 - Set all environment variables in the host. `SUPABASE_SERVICE_ROLE_KEY` must
   stay server-side; every route re-checks `auth.uid()` before using it.
-- Add the deployed origin and `/auth/callback` URL to Supabase Auth settings.
+- Production URL: <https://aivaluate-lac.vercel.app>. Add the deployed origin
+  and `/auth/callback` URL to Supabase Auth settings (`npm run auth:configure`
+  does this), then redeploy if the site URL changes.
+- The Vercel project is connected to the GitHub repo, so a push to `main`
+  auto-deploys. Manual production deploy: `npx vercel --prod`.
 - Supabase free projects pause when idle; `GET /api/health` reports dependency
   status. Upgrade the project for production uptime.
 - Free OpenRouter models rotate. The configured model is checked against the
