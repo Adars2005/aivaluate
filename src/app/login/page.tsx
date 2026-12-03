@@ -427,7 +427,17 @@ function LoginForm() {
               )}
 
               {mode === "signin" && (
-                <div className="mt-2 text-right">
+                <div className="mt-2 flex items-center justify-end gap-4">
+                  {!canResend && (
+                    <button
+                      type="button"
+                      disabled={resendBusy}
+                      onClick={resendConfirmation}
+                      className="text-xs font-medium text-gray-500 hover:text-aivaluate-charcoal disabled:text-gray-300"
+                    >
+                      {resendBusy ? "Sending..." : "Resend confirmation"}
+                    </button>
+                  )}
                   <a href="/forgot-password" className="text-xs font-medium text-aivaluate-orange">
                     Forgot password?
                   </a>
@@ -460,7 +470,7 @@ function LoginForm() {
               <button
                 type="submit"
                 disabled={busy}
-                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-aivaluate-charcoal py-3 text-sm font-semibold text-white disabled:bg-gray-300"
+                className="brand-gradient glow-orange mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 disabled:bg-gray-300 disabled:bg-none"
               >
                 {busy
                   ? mode === "signin"
