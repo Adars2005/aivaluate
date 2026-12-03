@@ -1,13 +1,17 @@
+import { activeProvider, type AiProvider } from "@/lib/ai/provider";
 import { EVALUATE_MARKSHEET_PROMPT } from "@/lib/openrouter/prompts";
 import { responseSchema } from "@/lib/openrouter/schemas";
 import { dataUrlToBase64 } from "@/lib/pdf/image";
 
 const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
+const DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b";
 const DEFAULT_FALLBACKS = [
   "google/gemma-4-31b-it:free",
   "google/gemma-4-26b-a4b-it:free",
   "openrouter/free",
 ];
+const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
+const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
 
 type FetchLike = typeof globalThis.fetch;
 
@@ -25,7 +29,12 @@ function candidates() {
  * costs no LLM tokens and means one evaluation makes exactly one LLM call,
  * even if the originally configured model has been retired.
  */
-export async function resolveModel(fetchImpl: FetchLike = globalThis.fetch): Promise<string> {
+export async function resolveModel(
+  fetchImpl: FetchLike = globalThis.fetch,
+  provider: AiProvider = activeProvider(),
+): Promise<string> {
+  if (provider === "groq") return process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
+
   const models = candidates();
   try {
     const res = await fetchImpl("https://openrouter.ai/api/v1/models?input_modalities=image", {
@@ -84,6 +93,34 @@ export function formatOpenRouterError(status: number, body: string) {
   return `OpenRouter request failed (${status}): ${message}`;
 }
 
+/** Turn Groq failures into actionable text instead of raw JSON in the UI. */
+export function formatGroqError(status: number, body: string) {
+  let message = body.slice(0, 400);
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: string } };
+    if (parsed.error?.message) message = parsed.error.message;
+  } catch {
+    // Keep the raw text when the provider did not return JSON.
+  }
+
+  if (status === 401) {
+    return "Groq rejected the API key. Check GROQ_API_KEY and redeploy.";
+  }
+  if (status === 429) {
+    return "Groq's rate limit has been reached. Wait a moment, then retry this evaluation.";
+  }
+  if (status === 413) {
+    return "The page images are too large for Groq. Try fewer pages or a smaller upload.";
+  }
+  if (status === 400 && /image|vision|multimodal/i.test(message)) {
+    return "Groq rejected the image payload. Check that GROQ_MODEL is a vision model such as qwen/qwen3.8-27b.";
+  }
+  if (status === 404 && /model/i.test(message)) {
+    return "The selected Groq model is unavailable. Choose a different model and retry.";
+  }
+  return `Groq request failed (${status}): ${message}`;
+}
+
 /**
  * THE single LLM request for an evaluation. No internal retries: a failure
  * leaves the evaluation in `failed` and the user decides whether to retry.
@@ -92,8 +129,15 @@ export async function evaluateOnce(
   input: { images: string[]; extraText?: string },
   fetchImpl: FetchLike = globalThis.fetch,
 ): Promise<{ data: unknown; usage: LlmUsage }> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error("OPENROUTER_API_KEY is missing. Add it to .env.local.");
+  const provider = activeProvider();
+  const apiKey = provider === "groq" ? process.env.GROQ_API_KEY : process.env.OPENROUTER_API_KEY;
+  if (!apiKey) {
+    throw new Error(
+      provider === "groq"
+        ? "GROQ_API_KEY is missing. Add it to .env.local or set AI_PROVIDER=openrouter."
+        : "OPENROUTER_API_KEY is missing. Add it to .env.local or set AI_PROVIDER=groq.",
+    );
+  }
 
   const maxBytes = Number(process.env.MAX_LLM_PAYLOAD_BYTES ?? 20_000_000);
   const payloadBytes = input.images.reduce((sum, img) => sum + dataUrlToBase64(img).data.length, 0);
@@ -101,9 +145,13 @@ export async function evaluateOnce(
     throw new Error(`Page images are too large for one request (${Math.round(payloadBytes / 1_000_000)}MB). Try fewer pages.`);
   }
 
-  const model = await resolveModel(fetchImpl);
+  const model = await resolveModel(fetchImpl, provider);
+  const prompt =
+    provider === "groq"
+      ? `${EVALUATE_MARKSHEET_PROMPT}\n\nJSON schema:\n${JSON.stringify(responseSchema)}`
+      : EVALUATE_MARKSHEET_PROMPT;
   const content = [
-    { type: "text", text: EVALUATE_MARKSHEET_PROMPT },
+    { type: "text", text: prompt },
     ...input.images.map((image) => ({
       type: "image_url",
       image_url: { url: image, detail: "high" },
@@ -111,28 +159,48 @@ export async function evaluateOnce(
     ...(input.extraText ? [{ type: "text", text: input.extraText }] : []),
   ];
 
-  const res = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+  };
+  if (provider === "openrouter") {
+    headers["HTTP-Referer"] = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+    headers["X-Title"] = "aivaluate";
+  }
+
+  const requestBody =
+    provider === "groq"
+      ? {
+          model,
+          messages: [{ role: "user", content }],
+          response_format: { type: "json_object" },
+          temperature: 0.2,
+          max_completion_tokens: 4000,
+        }
+      : {
+          model,
+          messages: [{ role: "user", content }],
+          response_format: {
+            type: "json_schema",
+            json_schema: { name: "marksheet_evaluation", strict: true, schema: responseSchema },
+          },
+          temperature: 0.2,
+          max_tokens: 4000,
+        };
+
+  const res = await fetchImpl(provider === "groq" ? GROQ_CHAT_URL : OPENROUTER_CHAT_URL, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-      "X-Title": "aivaluate",
-    },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "user", content }],
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: "marksheet_evaluation", strict: true, schema: responseSchema },
-      },
-      temperature: 0.2,
-      max_tokens: 4000,
-    }),
+    headers,
+    body: JSON.stringify(requestBody),
   });
 
   if (!res.ok) {
-    throw new Error(formatOpenRouterError(res.status, await res.text()));
+    const detail = await res.text();
+    throw new Error(
+      provider === "groq"
+        ? formatGroqError(res.status, detail)
+        : formatOpenRouterError(res.status, detail),
+    );
   }
 
   const body = (await res.json()) as {
@@ -140,13 +208,13 @@ export async function evaluateOnce(
     usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
   };
   const text = body.choices?.[0]?.message?.content;
-  if (!text) throw new Error("OpenRouter returned no content.");
+  if (!text) throw new Error(`${provider === "groq" ? "Groq" : "OpenRouter"} returned no content.`);
 
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("OpenRouter returned invalid JSON.");
+    throw new Error(`${provider === "groq" ? "Groq" : "OpenRouter"} returned invalid JSON.`);
   }
 
   return {

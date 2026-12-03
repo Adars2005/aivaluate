@@ -8,11 +8,10 @@ import { resolve } from "node:path";
 
 const ROOT = process.cwd();
 const ENV_FILE = resolve(ROOT, ".env.local");
-const REQUIRED = [
+const BASE_REQUIRED = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
-  "OPENROUTER_API_KEY",
 ];
 
 function loadEnv(path) {
@@ -37,6 +36,9 @@ function loadEnv(path) {
 }
 
 const env = loadEnv(ENV_FILE);
+const provider = (env.AI_PROVIDER || "openrouter").trim().toLowerCase();
+const providerKey = provider === "groq" ? "GROQ_API_KEY" : "OPENROUTER_API_KEY";
+const REQUIRED = [...BASE_REQUIRED, providerKey];
 const problems = [];
 const warnings = [];
 
@@ -66,7 +68,11 @@ function mask(value) {
 }
 
 console.log("\naivaluate preflight\n");
-console.log(`Env file: ${existsSync(ENV_FILE) ? ".env.local" : "MISSING"}\n`);
+console.log(`Env file: ${existsSync(ENV_FILE) ? ".env.local" : "MISSING"}`);
+console.log(`AI provider: ${provider}\n`);
+if (!["openrouter", "groq"].includes(provider)) {
+  mark(false, "AI_PROVIDER", `unsupported value "${provider}" — use "openrouter" or "groq"`);
+}
 
 console.log("Required variables");
 for (const key of REQUIRED) {
@@ -236,8 +242,45 @@ async function checkOpenRouter() {
   }
 }
 
+async function checkGroq() {
+  const key = env.GROQ_API_KEY ?? "";
+  if (!key || hasPlaceholder("GROQ_API_KEY")) {
+    warn("Skipping Groq checks: key missing");
+    return;
+  }
+
+  console.log("\nGroq");
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/models", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      mark(false, "API key accepted", `HTTP ${res.status}`);
+      return;
+    }
+    const data = await res.json();
+    mark(true, "API key accepted");
+    const model = env.GROQ_MODEL || "qwen/qwen3.8-27b";
+    const available = (data.data ?? []).some((m) => m.id === model);
+    if (!available) {
+      warn(`Configured Groq model ${model} is not in the live catalog`);
+    } else {
+      console.log(`  [OK ] model ${model} is available`);
+    }
+    if (/qwen.*vl|vision|llama-4|qwen3\.8/i.test(model)) {
+      console.log(`  [OK ] ${model} is expected to accept images`);
+    } else {
+      warn(`${model} may not accept images; use a Groq vision model such as qwen/qwen3.8-27b`);
+    }
+  } catch (error) {
+    mark(false, "API key accepted", error.message);
+  }
+}
+
 await checkSupabase();
-await checkOpenRouter();
+if (provider === "groq") await checkGroq();
+else await checkOpenRouter();
 
 console.log("\nResult");
 if (problems.length === 0) {

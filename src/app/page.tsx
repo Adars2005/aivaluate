@@ -303,8 +303,9 @@ export default function UploadPage() {
             <label className="mx-auto mt-5 flex max-w-3xl items-start gap-3 rounded-2xl border border-white/80 bg-white/80 p-4 text-sm text-gray-600 shadow-sm backdrop-blur">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 accent-aivaluate-orange" />
               <span>
-                I understand the page images are sent to OpenRouter for AI evaluation. Some free providers may log prompts;
-                do not upload sensitive personal data. <strong>{consentAlreadyGiven ? "You have accepted this before." : "Required before the first evaluation."}</strong>
+                I understand the page images are sent to our configured AI provider (OpenRouter or Groq) for evaluation.
+                Some free providers may log prompts; do not upload sensitive personal data.{" "}
+                <strong>{consentAlreadyGiven ? "You have accepted this before." : "Required before the first evaluation."}</strong>
               </span>
             </label>
 

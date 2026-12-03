@@ -1,5 +1,6 @@
 import { createServiceClient } from "@/lib/supabase/server";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
+import { providerImageLimit } from "@/lib/ai/provider";
 import { evaluateOnce } from "@/lib/openrouter/client";
 import { EvaluationResponseSchema } from "@/lib/openrouter/schemas";
 import { toProcessResult } from "@/lib/mapping/normalize";
@@ -67,6 +68,14 @@ export async function runEvaluation(input: RunEvaluationInput): Promise<RunEvalu
   }
   if (marksheetPages.length > MAX_PAGES) {
     throw new EvaluationError("TOO_MANY_PAGES", 400, `Maximum ${MAX_PAGES} pages.`);
+  }
+  const imageLimit = providerImageLimit();
+  if (llmPaths.length > imageLimit) {
+    throw new EvaluationError(
+      "TOO_MANY_IMAGES",
+      400,
+      `The configured AI provider accepts at most ${imageLimit} images per evaluation.`,
+    );
   }
 
   // Quota is enforced against usage rows before any token is spent.

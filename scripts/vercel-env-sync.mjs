@@ -37,9 +37,14 @@ const names = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
+  "AI_PROVIDER",
   "OPENROUTER_API_KEY",
   "OPENROUTER_MODEL",
   "OPENROUTER_FALLBACK_MODELS",
+  "GROQ_API_KEY",
+  "GROQ_MODEL",
+  "NEXT_PUBLIC_AI_PROVIDER",
+  "NEXT_PUBLIC_MAX_LLM_IMAGES",
   "MAX_EVAL_PAGES",
   "MAX_LLM_IMAGES",
   "MAX_LLM_PAYLOAD_BYTES",
@@ -47,7 +52,7 @@ const names = [
   "SIGNED_URL_TTL_SECONDS",
 ];
 
-const sensitive = new Set(["SUPABASE_SERVICE_ROLE_KEY", "OPENROUTER_API_KEY"]);
+const sensitive = new Set(["SUPABASE_SERVICE_ROLE_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY"]);
 const cli = process.platform === "win32" ? "npx.cmd" : "npx";
 
 function add(name, value, environment, isSensitive) {

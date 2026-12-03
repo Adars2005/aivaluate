@@ -10,6 +10,13 @@ const ORIGINAL_QUALITY = 0.85;
 const LLM_MAX_EDGE = 1600;
 const LLM_QUALITY = 0.72;
 
+/** Must match the active provider's per-request image limit. */
+function publicImageLimit() {
+  const configured = Number(process.env.NEXT_PUBLIC_MAX_LLM_IMAGES);
+  if (Number.isFinite(configured) && configured >= 1) return Math.floor(configured);
+  return process.env.NEXT_PUBLIC_AI_PROVIDER === "groq" ? 3 : 20;
+}
+
 const ALLOWED = new Set([
   "application/pdf",
   "image/jpeg",
@@ -108,7 +115,7 @@ export async function prepareUpload(file: File): Promise<PreparedFile> {
 
   const llmPages: string[] = [];
   for (const page of pages) llmPages.push(await optimizeForLlm(page));
-  const { sheets, sheetMap } = await buildLlmSheets(llmPages);
+  const { sheets, sheetMap } = await buildLlmSheets(llmPages, publicImageLimit(), MAX_EVAL_PAGES);
 
   return {
     name: file.name,

@@ -73,6 +73,52 @@ describe("evaluateOnce", () => {
     ).rejects.toThrow(/too large/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("uses Groq's vision model with JSON mode in exactly one request", async () => {
+    vi.stubEnv("AI_PROVIDER", "groq");
+    vi.stubEnv("GROQ_API_KEY", "test-groq-key");
+    vi.stubEnv("GROQ_MODEL", "qwen/qwen3.8-27b");
+
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ questions: [] }) } }],
+          usage: { prompt_tokens: 20, completion_tokens: 8, total_tokens: 28 },
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const result = await evaluateOnce(
+      { images: [image] },
+      fetchMock as unknown as typeof globalThis.fetch,
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as any;
+    expect(String(url)).toBe("https://api.groq.com/openai/v1/chat/completions");
+    const body = JSON.parse(String(init?.body));
+    expect(body.model).toBe("qwen/qwen3.8-27b");
+    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.max_completion_tokens).toBe(4000);
+    expect(body.messages[0].content[0].text).toContain("JSON schema");
+    expect(result.usage.model).toBe("qwen/qwen3.8-27b");
+    expect(result.usage.totalTokens).toBe(28);
+  });
+
+  it("turns a Groq rate limit into a friendly error without retrying", async () => {
+    vi.stubEnv("AI_PROVIDER", "groq");
+    vi.stubEnv("GROQ_API_KEY", "test-groq-key");
+
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ error: { message: "Rate limit reached" } }), { status: 429 }),
+    );
+
+    await expect(
+      evaluateOnce({ images: [image] }, fetchMock as unknown as typeof globalThis.fetch),
+    ).rejects.toThrow(/Groq's rate limit/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("resolveModel", () => {

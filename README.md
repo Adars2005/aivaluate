@@ -260,7 +260,7 @@ add the deployed `/auth/callback` URL to Supabase's allowed redirect URLs.
 - Live smoke status (2026-12-04): migrations, auth URLs, doctor checks, live
   email/password login, PDF upload, LLM-copy Storage, cached-result re-views
   (0 extra `llm_usage` rows) and delete cleanup are verified. The first real
-  AI-graded result is waiting on OpenRouter free-tier quota.
+  AI-graded result is possible: default OpenRouter free-tier quota (50/day) may be exhausted, but switch to Groq provider via `AI_PROVIDER=groq` and `GROQ_API_KEY` in `.env.local` (Qwen 3.8 vision model, max 3 images per request) to immediately continue grading.
 
 ## Known limitations / not yet implemented
 
@@ -268,7 +268,7 @@ add the deployed `/auth/callback` URL to Supabase's allowed redirect URLs.
   not built.
 - Playwright E2E is still pending; a manual live smoke test covered auth,
   upload/storage, cached reads and deletion. A live AI-graded result needs the
-  OpenRouter free-tier daily quota to reset or account credits to be added.
+  OpenRouter free-tier daily quota to reset or account credits to be added; or switch to Groq provider (`AI_PROVIDER=groq` + `GROQ_API_KEY`) for immediate evaluation without quota wait.
 - The PDF report is text-only (generated in-browser from cached JSONB); it does
   not embed the original page images.
 - Free vision providers may log prompts. The UI requires consent before the
