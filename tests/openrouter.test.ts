@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { evaluateOnce, resolveModel } from "@/lib/openrouter/client";
+
+const image = "data:image/jpeg;base64,AAAA";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("evaluateOnce", () => {
+  it("chooses an image-capable model and makes exactly one LLM request", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    vi.stubEnv("OPENROUTER_MODEL", "retired/model:free");
+    vi.stubEnv("OPENROUTER_FALLBACK_MODELS", "good/model:free");
+
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes("/api/v1/models")) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { id: "good/model:free", architecture: { input_modalities: ["text", "image"] } },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ questions: [] }) } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        }),
+        { status: 200 },
+      );
+    });
+
+    const result = await evaluateOnce({ images: [image] }, fetchMock as unknown as typeof globalThis.fetch);
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+
+    expect(urls.filter((u) => u.includes("/chat/completions"))).toHaveLength(1);
+    expect(result.usage.model).toBe("good/model:free");
+    expect(result.usage.totalTokens).toBe(15);
+    expect(result.data).toEqual({ questions: [] });
+  });
+
+  it("rejects oversized payloads before any request", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    vi.stubEnv("MAX_LLM_PAYLOAD_BYTES", "10");
+    const fetchMock = vi.fn() as unknown as typeof globalThis.fetch;
+    await expect(
+      evaluateOnce({ images: ["data:image/jpeg;base64," + "A".repeat(100)] }, fetchMock),
+    ).rejects.toThrow(/too large/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveModel", () => {
+  it("uses the configured model when the catalog is unavailable", async () => {
+    vi.stubEnv("OPENROUTER_MODEL", "configured/model:free");
+    const fetchMock = vi.fn(async () => {
+      throw new Error("offline");
+    }) as unknown as typeof globalThis.fetch;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await resolveModel(fetchMock)).toBe("configured/model:free");
+    expect(warn).toHaveBeenCalled();
+  });
+});
