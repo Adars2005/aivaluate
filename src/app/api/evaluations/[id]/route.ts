@@ -144,6 +144,12 @@ export async function DELETE(_request: Request, { params }: Params) {
     if (page.storage_path) paths.add(page.storage_path);
     if (page.llm_storage_path) paths.add(page.llm_storage_path);
   }
+  const sheetCount = Array.isArray((row.sheet_map as { sheets?: unknown[] } | null)?.sheets)
+    ? (row.sheet_map as { sheets: unknown[] }).sheets.length
+    : 0;
+  for (let i = 0; i < sheetCount; i++) {
+    paths.add(`users/${user.id}/${id}/sheets/marksheet-sheet-${i}.jpg`);
+  }
 
   const service = createServiceClient();
   if (paths.size) {

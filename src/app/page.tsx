@@ -101,6 +101,14 @@ export default function UploadPage() {
           blobs.set(path, dataUrlToBlob(page));
         });
 
+        // Keep a per-page LLM copy so re-evaluate and delete work even when the
+        // request itself uses composite sheets.
+        file.llmPages.forEach((llmPage, i) => {
+          const llmPath = `${prefix}llm/${kind}-${i}.jpg`;
+          signRequests.push({ path: llmPath, contentType: "image/jpeg", size: dataUrlToBlob(llmPage).size });
+          blobs.set(llmPath, dataUrlToBlob(llmPage));
+        });
+
         const sheets = kind === "marksheet" ? file.llmSheets : [];
         if (sheets.length) {
           sheets.forEach((sheet, i) => {
