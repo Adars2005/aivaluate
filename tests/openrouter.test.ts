@@ -44,6 +44,26 @@ describe("evaluateOnce", () => {
     expect(result.data).toEqual({ questions: [] });
   });
 
+  it("turns the OpenRouter free-tier limit into a friendly error without retrying", async () => {
+    vi.stubEnv("OPENROUTER_API_KEY", "test-key");
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      if (String(input).includes("/api/v1/models")) {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          error: { message: "Rate limit exceeded: free-models-per-day", code: 429 },
+        }),
+        { status: 429 },
+      );
+    });
+
+    await expect(
+      evaluateOnce({ images: [image] }, fetchMock as unknown as typeof globalThis.fetch),
+    ).rejects.toThrow(/free-model daily limit/);
+    expect(fetchMock.mock.calls.filter((call) => String(call[0]).includes("/chat/completions"))).toHaveLength(1);
+  });
+
   it("rejects oversized payloads before any request", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "test-key");
     vi.stubEnv("MAX_LLM_PAYLOAD_BYTES", "10");

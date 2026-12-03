@@ -163,7 +163,7 @@ export default function MappingPage() {
           {expandAll ? "Collapse All" : "Expand All"}
         </button>
       </div>
-      <div className="mb-4 hidden rounded-2xl bg-gray-50 px-4 py-3 text-sm lg:block">
+      <div className="mb-4 rounded-2xl bg-gray-50 px-4 py-3 text-sm">
         <p className="font-semibold">{evaluation.awarded ?? 0}/{evaluation.max ?? 0}</p>
         <p className="mt-1 text-gray-600">{evaluation.result?.overall.summary}</p>
         <div className="mt-2 flex flex-wrap gap-2">

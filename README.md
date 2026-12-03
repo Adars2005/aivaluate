@@ -146,9 +146,9 @@ npm run build
 `npm run doctor` checks `.env.local`, Supabase auth/database/bucket, and the
 OpenRouter key/model catalog **without printing secrets and without making an LLM
 call**. Fix any `FAIL` lines before continuing. All four other commands should
-pass. `npm test` runs 25 unit/integration tests, including a mocked
+pass. `npm test` runs 26 unit/integration tests, including a mocked
 `runEvaluation()` test that proves a cache hit makes **zero** LLM calls, plus
-auth validation/error tests.
+auth validation/error tests and a no-retry 429 provider-error test.
 
 ### 6. (Optional) verify RLS with two users
 
@@ -253,12 +253,22 @@ add the deployed `/auth/callback` URL to Supabase's allowed redirect URLs.
 - Free OpenRouter models rotate. The configured model is checked against the
   live catalog before the single request; a retired model is swapped for a
   fallback entry before any token is spent.
+- OpenRouter's free-model tier currently caps the whole account at 50 requests
+  per day. If that cap is hit, a failed evaluation shows a friendly "add credits
+  or wait for the daily reset" message; the app does not retry automatically.
+  The app's own per-user quota is controlled by `OPENROUTER_DAILY_LIMIT`.
+- Live smoke status (2026-12-04): migrations, auth URLs, doctor checks, live
+  email/password login, PDF upload, LLM-copy Storage, cached-result re-views
+  (0 extra `llm_usage` rows) and delete cleanup are verified. The first real
+  AI-graded result is waiting on OpenRouter free-tier quota.
 
 ## Known limitations / not yet implemented
 
 - Batch evaluation, public share links and OCR full-text search are planned but
   not built.
-- Browser E2E tests and a live deployment smoke test are still pending.
+- Playwright E2E is still pending; a manual live smoke test covered auth,
+  upload/storage, cached reads and deletion. A live AI-graded result needs the
+  OpenRouter free-tier daily quota to reset or account credits to be added.
 - The PDF report is text-only (generated in-browser from cached JSONB); it does
   not embed the original page images.
 - Free vision providers may log prompts. The UI requires consent before the

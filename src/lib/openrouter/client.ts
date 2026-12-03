@@ -56,6 +56,34 @@ export type LlmUsage = {
   totalTokens: number | null;
 };
 
+/** Turn provider failures into actionable text instead of raw JSON in the UI. */
+export function formatOpenRouterError(status: number, body: string) {
+  let message = body.slice(0, 400);
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: string; code?: number } };
+    if (parsed.error?.message) message = parsed.error.message;
+  } catch {
+    // Keep the raw text when the provider did not return JSON.
+  }
+
+  if (status === 401) {
+    return "OpenRouter rejected the API key. Check OPENROUTER_API_KEY and redeploy.";
+  }
+  if (status === 402) {
+    return "OpenRouter credits are exhausted. Add credits or use a free model after its daily reset.";
+  }
+  if (status === 429 && /free-models-per-day|free[- ]model/i.test(body)) {
+    return "OpenRouter's free-model daily limit has been reached. Add credits to OpenRouter or try again after the daily reset.";
+  }
+  if (status === 429) {
+    return "OpenRouter rate limit reached. Wait a moment, then retry this evaluation.";
+  }
+  if (status === 404 && /model/i.test(message)) {
+    return "The selected OpenRouter model is unavailable. Choose a different model and retry.";
+  }
+  return `OpenRouter request failed (${status}): ${message}`;
+}
+
 /**
  * THE single LLM request for an evaluation. No internal retries: a failure
  * leaves the evaluation in `failed` and the user decides whether to retry.
@@ -104,8 +132,7 @@ export async function evaluateOnce(
   });
 
   if (!res.ok) {
-    const detail = (await res.text()).slice(0, 400);
-    throw new Error(`OpenRouter request failed (${res.status}): ${detail}`);
+    throw new Error(formatOpenRouterError(res.status, await res.text()));
   }
 
   const body = (await res.json()) as {
