@@ -18,6 +18,9 @@ export function friendlyAuthError(error: AuthErrorLike): string {
   if (lower.includes("email not confirmed")) {
     return "Please confirm your email address before signing in. Check your inbox for the confirmation link.";
   }
+  if (lower.includes("email link is invalid") || lower.includes("otp_expired") || lower.includes("link has expired")) {
+    return "That email link has expired or was already used. Request a new confirmation or reset link.";
+  }
   if (lower.includes("user already registered") || lower.includes("already been registered")) {
     return "An account with this email already exists. Switch to Sign in instead.";
   }

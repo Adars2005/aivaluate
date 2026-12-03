@@ -24,7 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 type Mode = "signin" | "signup";
 
@@ -51,10 +51,31 @@ function LoginForm() {
   );
   const [busy, setBusy] = useState(false);
   const [resendBusy, setResendBusy] = useState(false);
-  const [canResend, setCanResend] = useState(false);
+  const [canResend, setCanResend] = useState(params.get("error") === "callback");
   const [sent, setSent] = useState(false);
 
   const next = nextSafe(params.get("next"));
+
+  useEffect(() => {
+    const hash = window.location.hash.startsWith("#") ? window.location.hash.slice(1) : "";
+    if (!hash) return;
+
+    const hashParams = new URLSearchParams(hash);
+    const description = hashParams.get("error_description") ?? "";
+    const code = (hashParams.get("error_code") ?? hashParams.get("error") ?? "").toLowerCase();
+    if (!description && !code) return;
+
+    const isExpired = /expir|otp/i.test(`${code} ${description}`);
+    setMode("signin");
+    setNotice(null);
+    setCanResend(true);
+    setError(
+      isExpired
+        ? "That email link has expired or was already used. Enter your email below and request a new confirmation link."
+        : "That email link is invalid. Enter your email below and request a new one.",
+    );
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, []);
 
   function switchMode(nextMode: Mode) {
     setMode(nextMode);

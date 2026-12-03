@@ -99,8 +99,22 @@ sign-in and reset are implemented in the app.
 Then open **Authentication → URL Configuration** and set:
 
 ```
-Site URL:      http://localhost:3000
-Redirect URL:  http://localhost:3000/auth/callback
+Site URL:      https://aivaluate-lac.vercel.app
+Redirect URLs: http://localhost:3000/**
+               http://127.0.0.1:3000/**
+               https://aivaluate-lac.vercel.app/**
+```
+
+If the Site URL is left as `http://localhost:3000`, confirmation and reset
+emails open `localhost` and show **“This site can’t be reached”**. Fix the Site
+URL, then request a fresh email; old links cannot be reused.
+
+For confirmation emails opened on a different device (desktop signup → phone
+email), use the included cross-device endpoint in **Authentication → Email
+Templates → Confirm signup**:
+
+```html
+<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm email</a>
 ```
 
 For production, add the deployed origin and

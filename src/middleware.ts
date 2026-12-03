@@ -33,6 +33,7 @@ export async function middleware(request: NextRequest) {
     path === "/forgot-password" ||
     path === "/reset-password" ||
     path === "/auth/callback" ||
+    path === "/auth/confirm" ||
     path === "/api/health" ||
     path.startsWith("/pdf/");
 
